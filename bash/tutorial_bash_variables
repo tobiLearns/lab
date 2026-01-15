@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# This script shows examples, how to use variables in bash script, the effect of single or double quotes.
-# If you execute the script, it produses an output in markdown style, showing all the exercises. You can write this output to a .md file.
+# This script shows examples, how to use variables in bash scripts, the effect of single or double quotes.
+# If you execute the script, it produces an output in markdown style, showing all the exercises. You can write this output to a .md file.
 
 prompt="user@lab:~$"
 markdown_code='```'
