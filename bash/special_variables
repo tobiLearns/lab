@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# This script shows an overview of some special variables, always present/predefined in bash.
+# If you execute the script, it produces an output in markdown style, showing a table with all special variables. You can write this output to a .md file.
+
+source md_format
+
+
+echo "# Special bash Variables"
+echo
+echo "- These variables are predefined and always available in bash."
+echo
+echo "| Variable | Example result | Meaning |"
+echo "| :------- | :------------- | :------ |"
+echo "| $(md_code \$0) | $0 | Script name |"
+echo "| $(md_code \$1), $(md_code \$2), ... | "$1, $2" | Positional arguments |"
+echo "| $(md_code \$@) | "$@" | All arguments (as separate words) - USE THIS |"
+echo "| $(md_code \$*) | "$*" | All arguments (as single string) - AVOID |"
+echo "| $(md_code \$\#) | "$#" | Number of arguments |"
+echo "| $(md_code \$?) | "$?" | Exit code of last command: 0 = success, Non-zero = failure |"
+echo "| $(md_code \$\$) | "$$" | Current shell's process ID |"
+echo "| $(md_code \$USER) | "$USER" | Current username |"
+echo "| $(md_code \$HOME) | "$HOME" | Home directory |"
+echo "| $(md_code \$PWD) | "$PWD" | Current directory |"
+
