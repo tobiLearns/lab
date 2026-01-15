@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# Here are some functions defined for special markdown formatings.
+# By sourcing this file (source md_format) in another script, these functions can be used there.
+# E.g., just call md_code "your code".
+# Inside a string command substitution can be used: echo "$(md_code your_code)"
+
+md_code_quote='`'
+md_code_block_quote='```'
+
+md_code() {
+echo "${md_code_quote}$1${md_code_quote}"
+}
+
+md_code_block() {
+echo "${md_code_block_quote}"
+echo "$1"
+echo "${md_code_block_quote}"
+}
+
