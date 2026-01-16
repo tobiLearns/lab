@@ -1,5 +1,7 @@
 #!/bin/bash
 
+source md_format
+
 # This script shows examples, how to use variables in bash scripts, the effect of single or double quotes.
 # If you execute the script, it produces an output in markdown style, showing all the exercises. You can write this output to a .md file.
 
@@ -15,50 +17,49 @@ echo "# Little Tutorial on bash Variables"
 echo "## Single and Double Quotes"
 echo "- With variable name=\"World\" ..."
 echo "- Double quotes expand variables:"
-echo "${markdown_code}"
+echo "${markdown_code}" # Wrap code block by echoing quotes.
 echo "${prompt} echo \"Hello \${name}\""
 echo "Hello ${name}"
 echo "${markdown_code}"
 echo
 echo "- Single quotes don't not expand variables:"
-echo "${markdown_code}"
+{
 echo "${prompt} echo 'Hello \${name}'"
 echo 'Hello ${name}'
-echo "${markdown_code}"
+} | md_code_block # Wrap code block by piping stdout to stdin of function.
 echo
 
 echo "- With variable message=\"Hello  World!\", containing two spaces:"
 echo "- Without quotes, spaces are reduced:"
-echo "${markdown_code}"
-echo "${prompt} echo \${message}"
+{
+echo -e "${prompt} echo \${message}"
 echo ${message}
-echo "${markdown_code}"
+} | md_code_block
+
 echo "- With quotes spaces are preserved:"
-echo "${markdown_code}"
-echo "${prompt} echo \"\${message}\""
-echo "${message}"
-echo "${markdown_code}"
+{
+  echo "${prompt} echo \"\${message}\""
+  echo "${message}"
+} | md_code_block
 echo
 
 echo "- With file \"my important file.txt\" (filename contains spaces):"
-echo "- Without quotes, the variable is splitted into single words:"
-echo "${markdown_code}"
+echo "- Without quotes, the variable is split into single words:"
+{
 echo "${prompt} rm \${file}"
 rm ${file}
-echo "${markdown_code}"
+} 2>&1 | md_code_block # Use 2>&1 to not get stderr before stdout, but preserve the original order of output.
 echo "- With quotes, the spaces in the filename are preserved and it works:"
-echo "${markdown_code}"
+{
 echo "${prompt}  rm \"\${file}\""
 rm "${file}"
-echo "${markdown_code}"
+} | md_code_block
 echo -e "\n"
 
 
 echo "## Capture Command Output into a Variable"
 echo "- Use \$()"
-echo "${markdown_code}"
-echo "${prompt} today=\$(date +%Y-%m-%d)"
-echo "${prompt} echo \${today}"
-echo "${today}"
-echo "${markdown_code}"
-
+md_code_block \
+"${prompt} today=\$(date +%Y-%m-%d)" \
+"${prompt} echo \${today}" \
+"${today}" # Wrap code block by calling function with arguments.
