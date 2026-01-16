@@ -13,11 +13,17 @@ echo "${md_code_quote}$1${md_code_quote}"
 }
 
 md_code_block() {
-echo "${md_code_block_quote}"
-if [ "$#" -gt 0 ]; then
-  printf "%s\n" "$@"
-else
-  cat
-fi
-echo "${md_code_block_quote}"
+  local lang=""
+    if [ "$1" = "--lang" ]; then
+      lang="$2"
+      shift 2
+    fi
+
+  echo "${md_code_block_quote}${lang}"
+  if [ "$#" -gt 0 ]; then
+    printf "%s\n" "$@"
+  else
+    cat
+  fi
+  echo "${md_code_block_quote}"
 }

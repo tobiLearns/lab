@@ -17,7 +17,7 @@ echo "# Little Tutorial on bash Variables"
 echo "## Single and Double Quotes"
 echo "- With variable name=\"World\" ..."
 echo "- Double quotes expand variables:"
-echo "${markdown_code}" # Wrap code block by echoing quotes.
+echo "${markdown_code}bash" # Wrap code block by echoing quotes.
 echo "${prompt} echo \"Hello \${name}\""
 echo "Hello ${name}"
 echo "${markdown_code}"
@@ -26,7 +26,7 @@ echo "- Single quotes don't not expand variables:"
 {
 echo "${prompt} echo 'Hello \${name}'"
 echo 'Hello ${name}'
-} | md_code_block # Wrap code block by piping stdout to stdin of function.
+} | md_code_block --lang bash # Wrap code block by piping stdout to stdin of function.
 echo
 
 echo "- With variable message=\"Hello  World!\", containing two spaces:"
@@ -34,13 +34,13 @@ echo "- Without quotes, spaces are reduced:"
 {
 echo -e "${prompt} echo \${message}"
 echo ${message}
-} | md_code_block
+} | md_code_block --lang bash
 
 echo "- With quotes spaces are preserved:"
 {
   echo "${prompt} echo \"\${message}\""
   echo "${message}"
-} | md_code_block
+} | md_code_block --lang bash
 echo
 
 echo "- With file \"my important file.txt\" (filename contains spaces):"
@@ -48,18 +48,18 @@ echo "- Without quotes, the variable is split into single words:"
 {
 echo "${prompt} rm \${file}"
 rm ${file}
-} 2>&1 | md_code_block # Use 2>&1 to not get stderr before stdout, but preserve the original order of output.
+} 2>&1 | md_code_block --lang bash # Use 2>&1 to not get stderr before stdout, but preserve the original order of output.
 echo "- With quotes, the spaces in the filename are preserved and it works:"
 {
 echo "${prompt}  rm \"\${file}\""
 rm "${file}"
-} | md_code_block
+} | md_code_block --lang bash
 echo -e "\n"
 
 
 echo "## Capture Command Output into a Variable"
 echo "- Use \$()"
-md_code_block \
+md_code_block --lang bash \
 "${prompt} today=\$(date +%Y-%m-%d)" \
 "${prompt} echo \${today}" \
 "${today}" # Wrap code block by calling function with arguments.
