@@ -1,3 +1,5 @@
+# Defined arguments can be overridden during build:
+# E.g., use `docker build --build-arg UBUNTU_VERSION=22.04` to use a different version.
 ARG UBUNTU_VERSION=24.04
 FROM ubuntu:${UBUNTU_VERSION}
 
