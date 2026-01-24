@@ -27,3 +27,20 @@ ENV NAME=Docker
 RUN chmod +x greet
 CMD ["./greet"]
 
+
+# *************************************************************
+# Note: Each instruction creates a layer in the image!
+
+# Bad: 3 layers
+# RUN apt-get update
+# RUN apt-get install -y curl
+# RUN apt-get clean
+
+# Good: 1 layer
+# RUN apt-get update && \
+#     apt-get install -y curl && \
+#     apt-get clean
+
+# When a layer changes, all subsequent layers rebuild.
+# Rule of thumb: Order your Dockerfile from least frequently changed to most frequently changed.
+
