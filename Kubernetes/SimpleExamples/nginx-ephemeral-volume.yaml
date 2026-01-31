@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    run: nginx-storage
+    volumeType: emptydir
+  name: nginx-ephemeral-volume
+spec:
+  containers:
+  - name: nginx-yaml
+    image: nginx
+    volumeMounts:
+    - mountPath: /my-scratch-volume
+      name: scratch-volume
+  - name: busybox
+    image: busybox
+    command: ["/bin/sh", "-c"]
+    args: ["sleep 180"]
+    volumeMounts:
+    - mountPath: /my-scratch-volume
+      name: scratch-volume
+  volumes:
+    - name: scratch-volume
+      emptyDir:
+        sizeLimit: 100Mi
