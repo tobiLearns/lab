@@ -4,6 +4,8 @@
 - namespace.yaml: Creates an extra namespace for the mealie-application.
 - deployment.yaml: Deploys a pod, containing the mealie container
 - service.yaml: Creates a service, connected to the mealie pod
+- storage.yaml: Creates a persistent volume claim.
+- deployment-persistent-storage.yaml: Alternative deployment of the mealie pod, using a persistent volume claim.
 
 ## Setting up a Namespace for the Meali Application
 - Create a file namespace.yaml: `k create namespace mealie --dry-run=client -o yaml > namespace.yaml`
@@ -18,8 +20,15 @@
 - Apply the deployment: `k apply -f deployment.yaml`
 - For a first try, use port-forwarding to connect to the application: `k port-forward pods/mealie-<id> 9000`
 
-## Setup a Service
+## Setting up a Service
 - Create a service for the mealie deployment: `k expose deployment mealie --port 9000`
 - Generate service.yaml from exposed service: `k get service mealie -o yaml > service.yaml`
 - Delete former exposed service: `k delete svc mealie`
 - Deploy from service.yaml: `k apply -f service.yaml`
+
+## Setting up a Persistent Volume Claim
+- Copy example code for PersistentVolumeClaim from Kubernetes docs.
+- Save as file storage.yaml
+- Add PersistentVolumeClaim to deployment.
+- Apply new deployment: `k apply -f deployment-persistent-volume.yaml`
+
