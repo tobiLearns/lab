@@ -20,3 +20,9 @@
     - use the same `selector` as the original prometheus-stack-grafana service:
     - use the same port 3000, which is proposed for port forwarding of the original service
 
+
+## Add an own Dashboard to Grafana
+- To create an own dashboard in grafana, click under `Dashboards` on the button `new` and select `import`.
+- For a first starting point a dashboard from Mischa can be used: [simple-namespace-overview.json](https://github.com/mischavandenburg/lab/blob/main/kubernetes/grafana/dashboards/simple-namespace-overview.json)
+- Just paste the json code into the *Json Model* window and *Import* it.
+
