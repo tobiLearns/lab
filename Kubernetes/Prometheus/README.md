@@ -13,3 +13,10 @@
 - To get the admin password of your grafana, use `get secrets` (as prposed after prometheus installation):
   `kubectl --namespace monitoring get secrets prometheus-stack-grafana -o jsonpath="{.data.admin-password}" | base64 -d ; echo`
 
+
+## Access Grafana via External IP
+- In RancherDesktop a LoadBalancer service can be used to get an external IP address.
+- Set up a service.yaml:
+    - use the same `selector` as the original prometheus-stack-grafana service:
+    - use the same port 3000, which is proposed for port forwarding of the original service
+
