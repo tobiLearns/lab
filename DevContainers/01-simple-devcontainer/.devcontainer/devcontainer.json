@@ -1,0 +1,4 @@
+{
+  "name": "01 DevPod defaults",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu"
+}
