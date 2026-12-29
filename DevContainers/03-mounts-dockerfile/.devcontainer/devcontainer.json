@@ -1,0 +1,15 @@
+{
+  "name": "03 mounts + Dockerfile",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  // One mount per key and per config file. The host files must exist before "devpod up".
+  "mounts": [
+    // Key and config file for the "dotfiles" repo:
+    "source=${localEnv:HOME}/.ssh/devpod-keys/dotfiles_deploy_key,target=/home/vscode/.ssh/dotfiles_deploy_key,type=bind,readonly",
+    "source=${localEnv:HOME}/.ssh/devpod-keys/base_config,target=/home/vscode/.ssh/config,type=bind,readonly",
+    // Key and config file for the "lab" repo:
+    "source=${localEnv:HOME}/.ssh/devpod-keys/lab_repo_key,target=/home/vscode/.ssh/lab_repo_key,type=bind,readonly",
+    "source=${localWorkspaceFolder}/.devcontainer/ssh_config,target=/home/vscode/.ssh/config.d/project.conf,type=bind,readonly"
+    // More keys: add a mount like the one above, and a Host block in ssh_config:    
+  ]
+}
