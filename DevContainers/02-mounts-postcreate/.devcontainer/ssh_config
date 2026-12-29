@@ -1,0 +1,15 @@
+# SSH rules of this project. Contains no secrets.
+# One block per key. "Host" is a name you choose, "HostName" is the real server.
+
+# Key for the "lab" repository only:
+#   git clone git@github-lab:<user>/lab.git
+Host github-lab
+  HostName github.com
+  IdentityFile ~/.ssh/lab_repo_key
+  IdentitiesOnly yes
+
+# To add another key, copy the block and adjust it, for example:
+# Host github-other
+#   HostName github.com
+#   IdentityFile ~/.ssh/other_repo_key
+#   IdentitiesOnly yes
