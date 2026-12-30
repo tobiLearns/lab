@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# dp: one place for the host-side settings of a devpod (DevPod v0.6.15).
+# Run it in a folder that contains devpod.env, or name the folder:
+#   dp up     [folder] [extra "devpod up" options]
+#   dp ssh    [folder] [command]
+#   dp status [folder]
+#   dp delete [folder]
+set -euo pipefail
+
+die() { echo "dp: $*" >&2; exit 1; }
+
+CMD="${1:-}"; [ $# -gt 0 ] && shift
+if [[ ! "$CMD" =~ ^(up|ssh|status|delete)$ ]]; then
+  die "usage: dp up|ssh|status|delete [folder] [...]"
+fi
+
+DIR="."
+if [ $# -gt 0 ] && [ -f "$1/devpod.env" ]; then DIR="$1"; shift; fi
+DIR="$(cd "$DIR" && pwd)"
+SETTINGS="$DIR/devpod.env"
+[ -f "$SETTINGS" ] || die "no devpod.env in $DIR"
+
+# The file is read as text and never executed: it may come from a repository
+setting() {
+  # Filter: only letters, digits, ".", "_" and "-" get through, so no spaces, quotes,
+  # "$", ";" or "/". A line with anything else in its value returns nothing.
+  sed -n "s/^$1=\([A-Za-z0-9._-]*\)[[:space:]]*\(#.*\)\{0,1\}$/\1/p" "$SETTINGS" | tail -n 1
+}
+NAME="$(setting NAME)"
+REMOTE_USER="$(setting USER_IN_CONTAINER)"
+FORWARD_AGENT="$(setting FORWARD_AGENT)"
+IDE="$(setting IDE)"
+# Check that each value is valid for its purpose, and stop if not
+[[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "NAME must use a-z, 0-9 and -"
+[[ "$REMOTE_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "USER_IN_CONTAINER is missing or invalid"
+[[ "$IDE" =~ ^[a-z-]*$ ]] || die "IDE is invalid"
+IDE="${IDE:-none}"
+
+# Everything that depends on FORWARD_AGENT. Anything but "yes" or "no" stops here.
+case "$FORWARD_AGENT" in
+  no)  CTX=devpod-isolated; OTHER=devpod-trusted;  FWD=false; AGENT=(env -u SSH_AUTH_SOCK) ;;
+  yes) CTX=devpod-trusted;  OTHER=devpod-isolated; FWD=true;  AGENT=(env) ;;
+  *)   die "FORWARD_AGENT must be yes or no" ;;
+esac
+
+HOSTS="$HOME/.ssh/devpod-keys/hosts"
+ENTRY="$HOSTS/$NAME.conf"
+MAIN="$HOME/.ssh/config"
+INCLUDE='Include ~/.ssh/devpod-keys/hosts/*.conf'
+CONFIG_DIR="${DEVPOD_HOME:-$HOME/.devpod}"
+
+prepare_context() {
+  local previous
+  previous="$(sed -n 's/^defaultContext: *//p' "$CONFIG_DIR/config.yaml" 2>/dev/null || true)"
+  # "context create" switches the active context, so switch back afterwards
+  # It fails if the context exists already, which is fine
+  if devpod context create "$CTX" >/dev/null 2>&1; then
+    devpod context use "${previous:-default}"
+  fi
+  devpod provider use docker --context "$CTX" >/dev/null 2>&1 ||
+    devpod provider add docker --context "$CTX"
+  devpod context set-options "$CTX" \
+    -o SSH_AGENT_FORWARDING=$FWD \
+    -o SSH_ADD_PRIVATE_KEYS=$FWD \
+    -o SSH_INJECT_GIT_CREDENTIALS=$FWD \
+    -o SSH_INJECT_DOCKER_CREDENTIALS=$FWD \
+    -o GIT_SSH_SIGNATURE_FORWARDING=$FWD \
+    -o GPG_AGENT_FORWARDING=false \
+    -o SSH_STRICT_HOST_KEY_CHECKING=false \
+    -o SSH_CONFIG_PATH= \
+    -o DOTFILES_URL= \
+    -o DOTFILES_SCRIPT= \
+    -o EXIT_AFTER_TIMEOUT=true \
+    -o AGENT_INJECT_TIMEOUT=20 \
+    -o AGENT_URL= \
+    -o REGISTRY_CACHE= \
+    -o TELEMETRY=false
+}
+
+write_entry() {
+  local devpod_bin tmp
+  devpod_bin="$(command -v devpod)"
+  mkdir -p "$HOSTS"
+  chmod 700 "$HOME/.ssh" "$HOME/.ssh/devpod-keys" "$HOSTS"
+  cat > "$ENTRY" <<CONF
+# Written by dp from $SETTINGS. Do not edit: "dp up" overwrites it.
+Host $NAME.devpod
+  ForwardAgent $FORWARD_AGENT
+  User $REMOTE_USER
+  ProxyCommand "$devpod_bin" ssh --stdio --context $CTX --user $REMOTE_USER $NAME
+  LogLevel error
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+CONF
+  chmod 600 "$ENTRY"
+  # The Include goes to the top: ssh uses the first value it finds
+  if ! grep -qsxF "$INCLUDE" "$MAIN"; then
+    tmp="$(mktemp)"
+    { echo "$INCLUDE"; cat "$MAIN" 2>/dev/null || true; } > "$tmp"
+    cat "$tmp" > "$MAIN"
+    rm "$tmp"
+    chmod 600 "$MAIN"
+  fi
+}
+
+case "$CMD" in
+  up)
+    [ ! -d "$CONFIG_DIR/contexts/$OTHER/workspaces/$NAME" ] ||
+      die "'$NAME' exists in context $OTHER. Delete it first: devpod delete $NAME --context $OTHER"
+    if [ "$FORWARD_AGENT" = yes ]; then
+      read -r -p "$DIR will get your SSH agent. Type yes to continue: " answer
+      [ "$answer" = yes ] || die "stopped"
+    fi
+    # ssh rejects a mounted config file that others can write to
+    [ ! -f "$DIR/.devcontainer/ssh_config" ] || chmod 644 "$DIR/.devcontainer/ssh_config"
+    prepare_context
+    write_entry
+    "${AGENT[@]}" devpod up "$DIR" --id "$NAME" --context "$CTX" \
+      --configure-ssh=false --ide "$IDE" "$@"
+    ;;
+  ssh)
+    [ -f "$ENTRY" ] || die "no SSH entry yet, run: dp up"
+    "${AGENT[@]}" ssh "$NAME.devpod" "$@"
+    ;;
+  status)
+    echo "name=$NAME user=$REMOTE_USER forward_agent=$FORWARD_AGENT context=$CTX ide=$IDE"
+    if [ -f "$ENTRY" ]; then
+      ssh -G "$NAME.devpod" | grep -E '^(forwardagent|user|proxycommand) '
+    else
+      echo "no SSH entry yet"
+    fi
+    ;;
+  delete)
+    "${AGENT[@]}" devpod delete "$NAME" --context "$CTX" "$@"
+    rm -f "$ENTRY"
+    ;;
+esac

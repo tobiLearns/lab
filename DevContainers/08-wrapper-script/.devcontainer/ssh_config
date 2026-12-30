@@ -1,0 +1,6 @@
+# SSH config inside the devpod. Contains no secrets.
+# Use: git clone git@github-lab:<user>/lab.git
+Host github-lab
+  HostName github.com
+  IdentityFile ~/.ssh/lab_repo_key
+  IdentitiesOnly yes
