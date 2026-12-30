@@ -1,0 +1,6 @@
+{
+  "name": "04-context-forwarding",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  // Records what is visible during "devpod up"
+  "postCreateCommand": "bash .devcontainer/probe-agent.sh"
+}

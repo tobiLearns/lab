@@ -5,14 +5,22 @@
 | 01-defaults | What DevPod provides without any SSH configuration |
 | 02-mounts-postcreate | Keys and SSH config via mounts, folders prepared by postCreateCommand |
 | 03-mounts-dockerfile | Same mounts, folders prepared by a Dockerfile |
+| 04-context-forwarding | Block forwarding with `SSH_AGENT_FORWARDING=false` |
+| 05-no-key-loading | Stop DevPod loading keys into the host agent |
+| 06-client-override | Block forwarding in the SSH client |
+| 07-no-agent-on-host | Start DevPod without an agent |
 
-None of these isolates the container from the host SSH agent.
+01 to 03 do not isolate the container from the host SSH agent. 04 to 07 show ways to do that.
 
 ## Once, for 02 and 03
 
     bash generate-keys.sh
 
 Add the two public keys to GitHub as deploy keys.
+
+## SSH-Agent
+
+See [The SSH-Agent](README-ssh-agent.md): what it is, how to start it, how to add and remove keys.
 
 ## Examples
 

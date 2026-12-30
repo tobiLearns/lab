@@ -26,8 +26,16 @@ CONF
 fi
 chmod 600 "$KEYDIR/base_config"
 
+# An existing base_config is kept, so make sure ssh can read it
+if ! ssh -G -F "$KEYDIR/base_config" github.com >/dev/null; then
+  echo "Please fix $KEYDIR/base_config (see the message above)." >&2
+  exit 1
+fi
+
 # ssh rejects config files that others can write to
-chmod 644 "$LAB"/0[23]-*/.devcontainer/ssh_config
+for f in "$LAB"/0*/.devcontainer/ssh_config; do
+  [ ! -f "$f" ] || chmod 644 "$f"
+done
 
 echo
 echo "Add these public keys on GitHub (repository > Settings > Deploy keys):"
