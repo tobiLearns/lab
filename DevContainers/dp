@@ -57,8 +57,10 @@ prepare_context() {
   if devpod context create "$CTX" >/dev/null 2>&1; then
     devpod context use "${previous:-default}"
   fi
-  devpod provider use docker --context "$CTX" >/dev/null 2>&1 ||
-    devpod provider add docker --context "$CTX"
+  # Try "add" first: "provider use" reports success even if the context has no provider.
+  # "add" fails if the provider exists already, then "use" selects it.
+  devpod provider add docker --context "$CTX" >/dev/null 2>&1 ||
+    devpod provider use docker --context "$CTX"
   devpod context set-options "$CTX" \
     -o SSH_AGENT_FORWARDING=$FWD \
     -o SSH_ADD_PRIVATE_KEYS=$FWD \
