@@ -9,10 +9,19 @@
 | Agent forwarded | The devpod's own agent | None |
 
 ## How it works
-`dp-agent` fills `~/.ssh/devpod-keys/devpods/lab-agent/`, which is mounted as `~/.ssh/keys`.
-In `agent` mode it holds the public keys, and `dp-agent` starts a separate agent with the same keys.
-In `mount` mode it also holds copies of the private keys.
-A key with a passphrase asks for it inside the devpod in `mount` mode, so unattended jobs cannot use it.
+`dp-agent` writes `.devcontainer/devcontainer.json` from `devcontainer.json.tmpl`. Edit only the template.
+
+| Placeholder | Replaced with |
+|---|---|
+| `{{user}}` | `USER_IN_CONTAINER`, in quotes |
+| `{{mounts}}` | the key mount in `mount` mode, nothing in `agent` mode |
+
+Own mounts go before the placeholder: `"mounts": ["source=...", {{mounts}}]`.
+
+- `agent`: no mounts. A separate agent holds the keys, and the public keys are copied into the devpod.
+- `mount`: one mount, a host folder with copies of the private and public keys. No agent.
+
+The user must exist in the image. The base image has `vscode`.
 
 ## Create and use the devpod
 If `lab-agent` exists from an earlier version: `devpod delete lab-agent --context devpod-agent`.
@@ -25,10 +34,11 @@ cd /workspaces/lab-agent
 bash verify.sh             # Expected: all lines show PASS
 ````
 
-## Change the mode or the keys
-1. Edit `devpod.env`, then run `bash ../dp-agent keys`. The mounted folder changes at once.
-2. Close open connections and connect again.
-3. For a new key also add it to `.devcontainer/ssh_config`.
+## Change the mode, user or keys
+These are built into the container:
+1. Edit `devpod.env`. For a new key also add it to `.devcontainer/ssh_config`.
+2. Run `bash ../dp-agent up . --recreate`. Files in the project folder stay,
+   other changes inside the container are lost.
 
 After a restart of WSL, run `bash ../dp-agent keys` before you connect with an IDE.
 
