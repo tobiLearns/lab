@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# dp-agent: a devpod with its own set of SSH keys (DevPod v0.6.15).
+# Run it in a folder that contains devpod.env, or name the folder:
+#   dp-agent up     [folder] [extra "devpod up" options]
+#   dp-agent keys   [folder]             apply devpod.env: agent and mounted files
+#   dp-agent ssh    [folder] [command]
+#   dp-agent status [folder]
+#   dp-agent delete [folder]
+set -euo pipefail
+
+die() { echo "dp-agent: $*" >&2; exit 1; }
+
+CMD="${1:-}"; [ $# -gt 0 ] && shift
+if [[ ! "$CMD" =~ ^(up|keys|ssh|status|delete)$ ]]; then
+  die "usage: dp-agent up|keys|ssh|status|delete [folder] [...]"
+fi
+
+DIR="."
+if [ $# -gt 0 ] && [ -f "$1/devpod.env" ]; then DIR="$1"; shift; fi
+DIR="$(cd "$DIR" && pwd)"
+SETTINGS="$DIR/devpod.env"
+[ -f "$SETTINGS" ] || die "no devpod.env in $DIR"
+
+# The file is read as text and never executed: it may come from a repository
+setting_all() {
+  # Filter: only letters, digits, ".", "_" and "-" get through
+  sed -n "s/^$1=\([A-Za-z0-9._-]*\)[[:space:]]*\(#.*\)\{0,1\}$/\1/p" "$SETTINGS"
+}
+setting() { setting_all "$1" | tail -n 1; }
+
+NAME="$(setting NAME)"
+REMOTE_USER="$(setting USER_IN_CONTAINER)"
+KEY_ACCESS="$(setting KEY_ACCESS)"
+IDE="$(setting IDE)"
+KEYS="$(setting_all KEY)"              # one "KEY=name" line per key
+# Check that each value is valid for its purpose, and stop if not
+[[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "NAME must use a-z, 0-9 and -"
+[[ "$REMOTE_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "USER_IN_CONTAINER is missing or invalid"
+[[ "$IDE" =~ ^[a-z-]*$ ]] || die "IDE is invalid"
+IDE="${IDE:-none}"
+[ -n "$KEYS" ] || die "devpod.env needs at least one KEY line"
+
+KEYDIR="$HOME/.ssh/devpod-keys"
+SHARE="$KEYDIR/devpods/$NAME"          # mounted into the devpod as ~/.ssh/keys
+SOCK="$KEYDIR/agents/$NAME.sock"
+PIDFILE="$KEYDIR/agents/$NAME.pid"
+APPROVED="$KEYDIR/agents/$NAME.approved"
+ENTRY="$KEYDIR/hosts/$NAME.conf"
+MAIN="$HOME/.ssh/config"
+INCLUDE='Include ~/.ssh/devpod-keys/hosts/*.conf'
+CONFIG_DIR="${DEVPOD_HOME:-$HOME/.devpod}"
+CTX=devpod-agent
+
+#   agent: forward the devpod's own agent, mount public keys only
+#   mount: forward nothing, mount the private keys
+case "$KEY_ACCESS" in
+  agent) AGENT_FWD=true;  AGENT=(env "SSH_AUTH_SOCK=$SOCK"); ENTRY_FWD="\"$SOCK\"" ;;
+  mount) AGENT_FWD=false; AGENT=(env -u SSH_AUTH_SOCK);      ENTRY_FWD=no ;;
+  *)     die "KEY_ACCESS must be agent or mount" ;;
+esac
+
+check_keys() {
+  local key
+  for key in $KEYS; do
+    [[ "$key" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid key name: $key"
+    [ -f "$KEYDIR/$key" ] && [ -f "$KEYDIR/$key.pub" ] || die "key not found: $KEYDIR/$key(.pub)"
+  done
+}
+
+# devpod.env may come from a repository: a new key list or mode needs your "yes"
+approve() {
+  local now="$KEY_ACCESS:" key answer
+  for key in $KEYS; do now+=" $key"; done
+  [ "$(cat "$APPROVED" 2>/dev/null || true)" != "$now" ] || return 0
+  echo "'$NAME' gets these keys ($now)"
+  [ "$KEY_ACCESS" != mount ] || echo "mount: the PRIVATE keys will be readable inside the devpod."
+  read -r -p "Type yes to continue: " answer
+  [ "$answer" = yes ] || die "stopped"
+  echo "$now" > "$APPROVED"
+}
+
+stop_agent() {
+  if SSH_AUTH_SOCK="$SOCK" ssh-add -l >/dev/null 2>&1 && [ -s "$PIDFILE" ]; then
+    SSH_AGENT_PID="$(cat "$PIDFILE")" ssh-agent -k >/dev/null
+  fi
+  rm -f "$SOCK" "$PIDFILE"
+}
+
+# Make the agent hold exactly the listed keys
+load_agent() {
+  local key wanted="" loaded rc=0
+  for key in $KEYS; do
+    wanted+="$(ssh-keygen -lf "$KEYDIR/$key.pub" | awk '{print $2}')"$'\n'
+  done
+  # ssh-add exit code 2 means: no agent answers on this socket
+  SSH_AUTH_SOCK="$SOCK" ssh-add -l >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 2 ]; then
+    rm -f "$SOCK"
+    # -P '': the agent may not load external key libraries (PKCS#11, FIDO)
+    ssh-agent -P '' -a "$SOCK" | sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' > "$PIDFILE"
+  fi
+  loaded="$(SSH_AUTH_SOCK="$SOCK" ssh-add -l 2>/dev/null | awk '/SHA256:/{print $2}' | sort || true)"
+  if [ "$loaded" != "$(printf '%s' "$wanted" | sort)" ]; then
+    SSH_AUTH_SOCK="$SOCK" ssh-add -D >/dev/null 2>&1 || true
+    for key in $KEYS; do
+      SSH_AUTH_SOCK="$SOCK" ssh-add "$KEYDIR/$key"    # asks for a passphrase, if any
+    done
+  fi
+}
+
+# Delete the files in the mounted folder one by one. The folder itself stays,
+# because a running devpod has it mounted. The path starts with a fixed part,
+# so it can never point to a top-level folder.
+empty_share() {
+  local file
+  for file in "$HOME/.ssh/devpod-keys/devpods/$NAME"/*; do
+    [ ! -f "$file" ] || rm -f -- "$HOME/.ssh/devpod-keys/devpods/$NAME/${file##*/}"
+  done
+}
+
+# Fill the mounted folder and start or stop the agent, according to devpod.env
+apply_keys() {
+  local key
+  check_keys
+  mkdir -p "$SHARE" "$KEYDIR/agents"
+  chmod 700 "$KEYDIR" "$KEYDIR/devpods" "$SHARE" "$KEYDIR/agents"
+  approve
+  empty_share
+  echo "$KEY_ACCESS" > "$SHARE/mode"
+  for key in $KEYS; do
+    install -m 600 "$KEYDIR/$key.pub" "$SHARE/$key.pub"
+    [ "$KEY_ACCESS" != mount ] || install -m 600 "$KEYDIR/$key" "$SHARE/$key"
+  done
+  if [ "$KEY_ACCESS" = agent ]; then load_agent; else stop_agent; fi
+}
+
+prepare_context() {
+  local previous
+  previous="$(sed -n 's/^defaultContext: *//p' "$CONFIG_DIR/config.yaml" 2>/dev/null || true)"
+  # "context create" switches the active context, so switch back afterwards
+  if devpod context create "$CTX" >/dev/null 2>&1; then
+    devpod context use "${previous:-default}"
+  fi
+  # Try "add" first: "provider use" reports success even without a provider
+  devpod provider add docker --context "$CTX" >/dev/null 2>&1 ||
+    devpod provider use docker --context "$CTX"
+  devpod context set-options "$CTX" \
+    -o SSH_AGENT_FORWARDING=$AGENT_FWD \
+    -o SSH_ADD_PRIVATE_KEYS=false \
+    -o SSH_INJECT_GIT_CREDENTIALS=false \
+    -o SSH_INJECT_DOCKER_CREDENTIALS=false \
+    -o GIT_SSH_SIGNATURE_FORWARDING=false \
+    -o GPG_AGENT_FORWARDING=false \
+    -o SSH_STRICT_HOST_KEY_CHECKING=false \
+    -o SSH_CONFIG_PATH= \
+    -o DOTFILES_URL= \
+    -o DOTFILES_SCRIPT= \
+    -o EXIT_AFTER_TIMEOUT=true \
+    -o AGENT_INJECT_TIMEOUT=20 \
+    -o AGENT_URL= \
+    -o REGISTRY_CACHE= \
+    -o TELEMETRY=false
+}
+
+write_entry() {
+  local devpod_bin tmp
+  devpod_bin="$(command -v devpod)"
+  mkdir -p "$(dirname "$ENTRY")"
+  cat > "$ENTRY" <<CONF
+# Written by dp-agent from $SETTINGS. Do not edit: it is overwritten.
+Host $NAME.devpod
+  ForwardAgent $ENTRY_FWD
+  User $REMOTE_USER
+  ProxyCommand "$devpod_bin" ssh --stdio --context $CTX --user $REMOTE_USER $NAME
+  LogLevel error
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+CONF
+  chmod 600 "$ENTRY"
+  # The Include goes to the top: ssh uses the first value it finds
+  if ! grep -qsxF "$INCLUDE" "$MAIN"; then
+    tmp="$(mktemp)"
+    { echo "$INCLUDE"; cat "$MAIN" 2>/dev/null || true; } > "$tmp"
+    cat "$tmp" > "$MAIN"
+    rm -f -- "$tmp"
+    chmod 600 "$MAIN"
+  fi
+}
+
+case "$CMD" in
+  up)
+    apply_keys
+    # ssh rejects a mounted config file that others can write to
+    [ ! -f "$DIR/.devcontainer/ssh_config" ] || chmod 644 "$DIR/.devcontainer/ssh_config"
+    prepare_context
+    write_entry
+    "${AGENT[@]}" devpod up "$DIR" --id "$NAME" --context "$CTX" \
+      --configure-ssh=false --ide "$IDE" "$@"
+    ;;
+  keys)
+    apply_keys
+    [ ! -f "$ENTRY" ] || write_entry
+    echo "Mounted files: $(ls "$SHARE" | tr '\n' ' ')"
+    [ "$KEY_ACCESS" != agent ] || SSH_AUTH_SOCK="$SOCK" ssh-add -l
+    ;;
+  ssh)
+    [ -f "$ENTRY" ] || die "no SSH entry yet, run: dp-agent up"
+    apply_keys      # also restarts the agent, for example after a restart of WSL
+    write_entry
+    "${AGENT[@]}" ssh "$NAME.devpod" "$@"
+    ;;
+  status)
+    echo "name=$NAME user=$REMOTE_USER key_access=$KEY_ACCESS ide=$IDE keys:" $KEYS
+    if [ -f "$ENTRY" ]; then
+      ssh -G "$NAME.devpod" | grep -E '^(forwardagent|user|proxycommand) '
+    else
+      echo "no SSH entry yet"
+    fi
+    ;;
+  delete)
+    env -u SSH_AUTH_SOCK devpod delete "$NAME" --context "$CTX" "$@"
+    stop_agent
+    empty_share
+    rm -f -- "$ENTRY" "$APPROVED"
+    ;;
+esac

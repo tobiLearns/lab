@@ -10,6 +10,7 @@
 | 06-client-override | Block forwarding in the SSH client |
 | 07-no-agent-on-host | Start DevPod without an agent |
 | 08-wrapper-script | All host settings in one place, using the `dp` script |
+| 09-dedicated-agent | Own keys per devpod, forwarded or mounted, using `dp-agent` |
 
 01 to 03 do not isolate the container from the host SSH agent. 04 to 07 show ways to do that.
 
