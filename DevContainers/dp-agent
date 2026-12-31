@@ -39,6 +39,12 @@ KEYS="$(setting_all KEY)"              # one "KEY=name" line per key
 [[ "$IDE" =~ ^[a-z-]*$ ]] || die "IDE is invalid"
 IDE="${IDE:-none}"
 [ -n "$KEYS" ] || die "devpod.env needs at least one KEY line"
+# Optional dotfiles repository (a URL, so ":", "/", "@", "+" and "~" are allowed too)
+DOTFILES="$(sed -n 's|^DOTFILES=\([A-Za-z0-9._@:/+~-]*\)[[:space:]]*\(#.*\)\{0,1\}$|\1|p' "$SETTINGS" | tail -n 1)"
+if grep -q '^DOTFILES=.' "$SETTINGS"; then
+  [ -n "$DOTFILES" ] || die "DOTFILES is invalid"
+  [[ "$DOTFILES" != *YOUR_USER* ]] || die "replace YOUR_USER in the DOTFILES line of devpod.env"
+fi
 
 KEYDIR="$HOME/.ssh/devpod-keys"
 SHARE="$KEYDIR/devpods/$NAME"          # mounted into the devpod as ~/.ssh/keys
@@ -76,8 +82,10 @@ check_keys() {
 approve() {
   local now="$KEY_ACCESS:" key answer
   for key in $KEYS; do now+=" $key"; done
+  [ -z "$DOTFILES" ] || now+=" dotfiles=$DOTFILES"
   [ "$(cat "$APPROVED" 2>/dev/null || true)" != "$now" ] || return 0
   echo "'$NAME' gets these keys ($now)"
+  [ -z "$DOTFILES" ] || echo "The install script of $DOTFILES will run inside the devpod."
   [ "$KEY_ACCESS" != mount ] || echo "mount: the PRIVATE keys will be readable inside the devpod."
   read -r -p "Type yes to continue: " answer
   [ "$answer" = yes ] || die "stopped"
@@ -124,7 +132,7 @@ empty_share() {
 }
 
 # What the container depends on. If it changes, the container must be recreated.
-wanted_build() { echo "$KEY_ACCESS $REMOTE_USER" $KEYS; }
+wanted_build() { echo "$KEY_ACCESS $REMOTE_USER" $KEYS $DOTFILES; }
 
 check_build() {
   [ ! -f "$BUILT" ] || [ "$(cat "$BUILT")" = "$(wanted_build)" ] ||
@@ -232,8 +240,15 @@ case "$CMD" in
     generate_config
     prepare_context
     write_entry
+    # DevPod looks up the user for the dotfiles in its own SSH entry. Let it write
+    # that entry to a file that ssh never reads: ours stays the only one in use.
+    if [ -n "$DOTFILES" ]; then
+      EXTRA=(--ssh-config "$KEYDIR/agents/$NAME.devpod-ssh" --dotfiles "$DOTFILES")
+    else
+      EXTRA=(--configure-ssh=false)
+    fi
     "${AGENT[@]}" devpod up "$DIR" --id "$NAME" --context "$CTX" \
-      --configure-ssh=false --ide "$IDE" "$@"
+      "${EXTRA[@]}" --ide "$IDE" "$@"
     wanted_build > "$BUILT"
     ;;
   keys)

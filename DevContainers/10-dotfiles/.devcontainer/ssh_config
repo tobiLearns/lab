@@ -1,0 +1,12 @@
+# One block per key. "Host" is a name you choose.
+Host github-lab
+  HostName github.com
+  IdentityFile ~/.ssh/keys/lab_repo_key
+  IdentityFile ~/.ssh/keys/lab_repo_key.pub
+  IdentitiesOnly yes
+
+Host github-dotfiles
+  HostName github.com
+  IdentityFile ~/.ssh/keys/dotfiles_deploy_key
+  IdentityFile ~/.ssh/keys/dotfiles_deploy_key.pub
+  IdentitiesOnly yes
